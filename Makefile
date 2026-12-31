@@ -149,3 +149,24 @@ py-test-v23:
 
 clean-v23:
 	$(MAKE) -C engines/arrow_capi clean
+
+# --- Ouroboros-Evo v2.4 Vertical Bit-Packed Compressed Column Engine ---
+.PHONY: test-v24 bench-v24 san-v24 tsan-v24 rust-test-v24 clean-v24
+
+test-v24:
+	$(MAKE) -C engines/bitpack test MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+bench-v24:
+	$(MAKE) -C engines/bitpack bench MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+san-v24:
+	$(MAKE) -C engines/bitpack san MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+tsan-v24:
+	$(MAKE) -C engines/bitpack tsan MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+rust-test-v24:
+	$(MAKE) -C engines/bitpack rust-test RUST_CPU=$(RUST_CPU)
+
+clean-v24:
+	$(MAKE) -C engines/bitpack clean

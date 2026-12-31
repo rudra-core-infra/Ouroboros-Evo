@@ -1,4 +1,4 @@
-name: Ouroboros-Evo v2.3.0 CI
+name: Ouroboros-Evo v2.4.0 CI
 
 on:
   push:
@@ -63,3 +63,10 @@ jobs:
           make py-test-v23
           make san-v23  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
           make tsan-v23 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: v2.4 Vertical Bit-Packed Compressed Engine — Rust tests, unit tests, ASan/UBSan, TSan
+        run: |
+          make rust-test-v24 RUST_CPU="$RUST_CPU"
+          make test-v24 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make san-v24  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make tsan-v24 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
