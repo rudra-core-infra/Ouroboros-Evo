@@ -1,6 +1,10 @@
-build/
-*.o
+
+# v2.0 engines build artifacts
 *.a
 *.disasm
-bench_results.json
+*.o
 *.zip
+bench_results.json
+build/
+engines/*/bench_*.json
+engines/*/build/

@@ -1,113 +1,97 @@
-# Ouroboros-Evo v1.0.0
+# Ouroboros-Evo v2.0.0
 
 [[https://github.com/rudra-core-infra/Ouroboros-Evo/actions/workflows/ci.yml/badge.svg]](https://github.com/rudra-core-infra/Ouroboros-Evo/actions/workflows/ci.yml)
-[https://img.shields.io/badge/License-AGPL%203.0-blue.svg]
-[https://img.shields.io/badge/Forensic%20Audit-F--01..F--15%20Closed-brightgreen.svg]
-[https://img.shields.io/badge/LLVM-21.1.8%20%7C%20Rust%201.93.1%20%7C%20Zig%200.17.1-orange.svg]
+[[https://img.shields.io/badge/License-AGPL_v3-blue.svg]](https://www.gnu.org/licenses/agpl-3.0)
+[[https://img.shields.io/badge/Stack-Zig_0.17_%7C_ASM_%7C_Rust_1.93_%7C_Clang_21-orange.svg]](#architecture)
+[[https://img.shields.io/badge/JIT_Security-RWX=0_%7C_mprotect=0_%7C_seals=0x7-brightgreen.svg]](#security-model)
 
-**Ouroboros-Evo** is a **zero-pause, 4-language vectorized micro-JIT and live-patching SIMD compute/filter runtime** (not a general-purpose full-language VM). It compiles verified 64-instruction SSA DAG expressions over 8 `int32_t` SoA columns (`f0..f7`) directly into sealed, dual-mapped **AVX-512F EVEX** machine code with live **data-invariant specialization**, exact **`VPTERNLOGD` 3-input boolean truth-table superoptimization**, and a **lock-free 4-slot QSBR hot-swap ring**.
+**4-Language Self-Specializing AVX-512F Micro-JIT & In-Memory OLAP Analytical Engine** — fusing **Zig `0.17.1`**, **x86-64 System V Assembly**, **Rust `1.93.1`**, and **C++20 (`clang++-21` / `ld.lld-21` ThinLTO)** into sealed, zero-RWX (`memfd_create` `seals=0x7`, `mprotect=0`), lock-free QSBR hot-swapping native binaries.
 
-On AMD Ryzen 5 8600G (Zen 4) and AVX-512F CPUs it emits 2x-unrolled 32-lane dual-accumulator loops with `k2`-masked tails (`0..65`). On non-AVX-512 CPUs (including `x86-64-v3` CI runners) it falls back cleanly via runtime `CPUID + XGETBV` detection to an exact portable scalar DAG evaluator.
+---
 
-## Architecture (4-Language Symbiosis)
+## What's Inside v2.0.0
+
+1. **v1.0 Flagship Expression DSL & `VPTERNLOGD` Superoptimizer** (root `include/`, `src/`, `cli/`):
+   - Exact 3-input AVX-512F `VPTERNLOGD` truth-table synthesizer + algebraic/bitwise fixpoint superoptimizer + live QSBR regime hot-swapping.
+   - Beats static `clang++-21 -O3 -march=znver4` by **`1.12x–3.53x`** on L3 workloads and up to **`1.92x`** on 20M-row (720 MB) DRAM workloads.
+2. **v2.0 Pillar 1 — 100M-Row TPC-H Q6 (`engines/tpch_q6/`)**:
+   - Adaptive Branch-Entropy Fast-Skip planner in Rust + Zig zone-map pruning + CSPRNG-blinded EVEX JIT.
+3. **v2.0 Pillar 2 — 100M-Row TPC-H Q1 (`engines/tpch_q1/`)**:
+   - Zero-Spill AVX-512F `k`-Mask 6-Group Vector Reduction (`vpmovzxbd`, `vpcmpeqd`, `popcnt`, BMI2 `pext 0x5555/0xAAAA`, merge-masked `vpaddq`) with exact 128-bit `sum_charge` overflow parity.
+4. **v2.0 Pillar 3 — 100M-Row High-Cardinality Radix-Partitioned Hash Join (`engines/hash_join/`)**:
+   - L2-resident radix partitioning (`64`/`256` partitions) + vectorized `vpgatherdq` 8-way hash probe + collision-only `bsf` fallback + date zone-map pruning (`TPC-H Q14`-style).
+
+---
+
+## Verified Ryzen 5 8600G (Zen 4) Benchmarks
+
+Hardware: **AMD Ryzen 5 8600G (Zen 4, AVX-512F)**, Ubuntu WSL2, `clang++-21` (`21.1.8`), `ld.lld-21`, `rustc 1.93.1`, `zig 0.17.1`, `DuckDB 2.0.1`. All runs verified with **0 mismatches**, **ASan+UBSan PASS**, **TSan PASS**, **`bad=0` objdump**, and **`seals=0x7` / `rwx=0`**.
+
+### v2.0 OLAP Trilogy (100,000,000 Rows, Median of 3 After Warmup)
+
+| Pillar (100M Rows) | Threads | `clang++-21 -O3` | `DuckDB 2.0.1` | `Ouroboros-Evo v2.0` | vs `-O3` | vs `DuckDB 2.0.1` |
+|---|---|---|---|---|---|---|
+| **P1: TPC-H Q6** (`Uniform`, 1.60 GB) | 1T / 4T | 29.96 / 27.14 ms | 285.03 / 70.30 ms | **29.42 / 26.66 ms** | **1.02x / 1.02x** | **9.69x / 2.64x** |
+| **P1: TPC-H Q6** (`DateSorted`, ZM) | 1T / 4T | 30.56 / 26.81 ms | 31.32 / 9.95 ms | **4.09 / 4.08 ms** | **7.47x / 6.57x** | **7.66x / 2.44x** |
+| **P2: TPC-H Q1** (`Unsorted97%`, 2.20 GB) | 1T / 4T | 178.96 / 48.55 ms | 1177.63 / 359.92 ms | **91.63 / 36.76 ms** | **1.95x / 1.32x** | **12.85x / 9.79x** |
+| **P2: TPC-H Q1** (`DateSorted97%`, ZM) | 1T / 4T | 166.78 / 53.44 ms | 986.74 / 269.25 ms | **80.07 / 29.49 ms** | **2.08x / 1.81x** | **12.32x / 9.13x** |
+| **P3: Hash Join** (`4M FullProbe`, 64 MB HT) | 1T / 4T | 1265.20 / 406.42 ms | 4306.39 / 1297.17 ms | **1056.80 / 387.17 ms** | **1.20x / 1.05x** | **4.08x / 3.35x** |
+| **P3: Hash Join** (`4M Q14 Filter`, ZM) | 1T / 4T | 118.52 / 86.14 ms | 304.81 / 103.83 ms | **60.03 / 52.33 ms** | **1.97x / 1.65x** | **5.08x / 1.98x** |
+
+*Honest Benchmark Note:* `DuckDB 2.0.1` is a full-featured SQL database engine (SQL parser, optimizer, buffer manager, general vector framing) compared against Ouroboros-Evo's specialized 64B-aligned in-memory SoA micro-JIT kernels. On `1M` contiguous build keys (`DistA-1M-FullProbe`), DuckDB activates a dense L2-resident perfect-hash array (`630.29 ms` 1T / `206.86 ms` 4T) vs Ouroboros-Evo's general 16 MB open-addressing hash table (`803.64 ms` 1T / `260.26 ms` 4T); at `4M` keys (`64 MB` L3 spill), Ouroboros-Evo's L2-resident radix-partitioned `vpgatherdq` JIT wins by `3.35x–4.08x`.
+
+### v1.0 Expression DSL & `VPTERNLOGD` Superoptimizer (Zen 4)
+
+| Workload | `clang++-21 -O3` | `Ouroboros-Evo v1.0` | Speedup |
+|---|---|---|---|
+| L3-64K 1T Sparse R1 (99.6%) | 0.294 ns/rec (3.40 G/s) | **0.083 ns/rec (12.00 G/s)** | **3.53x** |
+| L3-64K 4T `DAG-CHAOS-2` (5 `vpternlogd`) | 0.137 ns/rec (7.31 G/s) | **0.120 ns/rec (8.32 G/s)** | **1.14x** |
+| DRAM 20M (720 MB) Sparse R1 (4T) | 0.804 ns/rec (1.24 G/s) | **0.419 ns/rec (2.39 G/s)** | **1.92x** |
+
+---
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    DSL["C-Style Expression DSL<br/>(expr_dsl.hpp)"] --> RUST["Rust 1.93.1 Verifier<br/>& VPTERNLOGD Superoptimizer"]
-    RUST -->|"Verified EvoPlan<br/>(hash-sealed)"| JIT["C++20 EVEX Emitter<br/>(Sealed memfd W^X, 0x7)"]
-    JIT -->|"Atomic Release"| QSBR["4-Slot Lock-Free QSBR Ring<br/>(0 Mutexes, mprotect=0)"]
-    QSBR <-->|"6.68 ns Fiber Switch<br/>(switch.S)"| SUP["Rust Live Profiler<br/>& Hysteresis Supervisor"]
-    ZIG["Zig 0.17.1 Epoch Arena<br/>(64B-aligned, -fPIC)"] -.->|"Slabs & Stacks"| JIT
-    ZIG -.-> SUP
-```
-
-| Language | File(s) | Role |
-| :--- | :--- | :--- |
-| **C++20** (`clang++-21`, LLVM 21.1.8) | `include/ir.h`, `include/evo_jit.hpp`, `include/expr_dsl.hpp`, `src/ouro_cli.cpp` | Sealed dual-mapped `memfd_create` cache, 2x-unrolled EVEX codegen, `VPTERNLOGD` emitter, CSPRNG constant blinding, QSBR registry, C-style expression DSL parser & CLI |
-| **Rust** (`rustc 1.93.1`, `--edition=2021`) | `src/evo_superopt.rs`, `src/ternlog_superopt.rs`, `src/supervisor.rs` | `#![forbid(unsafe_op_in_unsafe_fn)]` bytecode verifier, algebraic/bitwise fixpoint superoptimizer + DCE, exact 3-input `VPTERNLOGD` truth-table synthesizer, formal equivalence gate, hysteresis supervisor |
-| **Zig** (`zig 0.17.1`, `-fPIC`) | `src/arena.zig` | Lock-free 64-byte-aligned epoch arena (`callconv(.c)`) |
-| **x86-64 SysV Assembly** | `src/switch.S` | Deterministic cooperative fiber context switcher (C++ ↔ Rust supervisor) |
-
-## Why Not Just Use `clang -O3`, LLVM JIT, or eBPF?
-
-| Dimension | Static `clang -O3` | LLVM / Full-IR JIT | Linux eBPF | **Ouroboros-Evo v1.0.0** |
-| :--- | :--- | :--- | :--- | :--- |
-| **Compile Latency** | Offline (AOT) | ~50–200 ms | Kernel verifier | **~10–45 µs** (live EVEX emit) |
-| **Live Data Specialization** | Worst-case only | Rare / slow tier-up | No | **Per-vector guard + 6.68 ns fiber deopt (`3.53×` vs `-O3`)** |
-| **User-Space AVX-512 `VPTERNLOGD`** | Static patterns | Static patterns | Kernel-bound | **Live 3-input truth-table synthesis (`35 → 16 insns`)** |
-| **Live Hot-Swap & W^X** | Requires redeploy | Usually `mprotect` | BPF map/prog swap | **Sealed dual-map `memfd` (`0x7`), `mprotect=0`, 4-slot QSBR** |
-
-## Real Silicon Proof: Synthesized `VPTERNLOGD` Disassembly
-
-Live `objdump -D -b binary -m i386:x86-64 -M intel build/bins/chaos1_v3.bin` emitted by Ouroboros-Evo on Ryzen 5 8600G — 2×-unrolled across `zmm0..zmm15` with zero inner-loop `[rdi` reloads:
-
-```asm
-88:  62 f3 75 48 25 c2 ca    vpternlogd zmm0,zmm1,zmm2,0xca    ; Mux cone collapsed
-8f:  62 53 35 48 25 c2 ca    vpternlogd zmm8,zmm9,zmm10,0xca
-c4:  62 f3 65 48 25 d4 e8    vpternlogd zmm2,zmm3,zmm4,0xe8    ; Majority cone collapsed
-cb:  62 53 25 48 25 d4 e8    vpternlogd zmm10,zmm11,zmm12,0xe8
-f0:  62 f3 65 48 25 cc 6e    vpternlogd zmm1,zmm3,zmm4,0x6e    ; Asymmetric mixer collapsed
-f7:  62 53 25 48 25 cc 6e    vpternlogd zmm9,zmm11,zmm12,0x6e
-```
-
-## Verified Bare-Metal Zen 4 Benchmarks (AMD Ryzen 5 8600G)
-
-Measured with `make bench` (warmup + median of 5 runs) on **Triple LLVM `21.1.8`** (`clang++-21 -O3 -march=znver4 -flto=thin` + `ld.lld-21` + `rustc 1.93.1`) and **`zig 0.17.1`**, against a `__restrict__` static C++20 `-O3` baseline:
-
-| Suite | Workload | Threads | Static `clang++-21 -O3` | **Ouroboros-Evo v1.0.0** | Speedup | DAG (`VPTERNLOGD`) |
-| :--- | :--- | :---: | ---: | ---: | ---: | :--- |
-| **L3-64K** | Sparse R1 (99.6%) | 1T | 0.294 ns (3.40 G/s) | **0.083 ns (12.00 G/s)** | **3.53×** | `18 → 2` |
-| **L3-64K** | Shock R2 (`f3=0, f5=8`) | 4T | 0.127 ns (7.86 G/s) | **0.109 ns (9.18 G/s)** | **1.17×** | `18 → 14` |
-| **L3-64K** | `DAG-CHAOS-2` (Pure Chaos) | 4T | 0.137 ns (7.31 G/s) | **0.120 ns (8.32 G/s)** | **1.14×** | `35 → 16` (`5 vpternlogd`) |
-| **L3-64K** | Chaos R3 (Pure Chaos) | 4T | 0.128 ns (7.83 G/s) | **0.114 ns (8.74 G/s)** | **1.12×** | `18 → 18` |
-| **DRAM 20M (720 MB)** | Sparse R1 (99.6%) | 1T | 1.004 ns (1.00 G/s) | **0.525 ns (1.91 G/s)** | **1.91×** | `18 → 2` |
-| **DRAM 20M (720 MB)** | Sparse R1 (99.6%) | 4T | 0.803 ns (1.24 G/s) | **0.419 ns (2.39 G/s)** | **1.92×** | `18 → 2` |
-| **DRAM 20M (720 MB)** | `DAG-CHAOS-1` (Pure Chaos) | 1T | 1.184 ns (0.84 G/s) | **1.163 ns (0.86 G/s)** | **1.02×** | `24 → 14` (`3 vpternlogd`) |
-| **DRAM 20M (720 MB)** | `DAG-CHAOS-2` (Pure Chaos) | 1T | 1.117 ns (0.90 G/s) | **1.096 ns (0.91 G/s)** | **1.02×** | `35 → 16` (`5 vpternlogd`) |
-
-All verification gates pass with **0 compiler/linker warnings** across all 4 toolchains: `100,000/100,000` adversarial fuzz rejections, `64/64` JIT-spray clean, `256/256` differential DAGs across tails `0..65` (`134` live `vpternlogd`, `0` mismatches, `0` gadget leaks), `626M+` concurrent 4-thread QSBR records (`0` torn reads), ASan+UBSan, ThreadSanitizer (`0` data races), and Rust unit tests (`4/4`).
-
-## Interactive Expression DSL CLI (`ouro_cli`)
-
-```text
-$ ./build/ouro_cli --expr "((f0 & f1) | (~f0 & f2)) ^ (((f3 & f4) | (f4 & f5) | (f3 & f5)) + ((f6 ^ f7) | (f6 & ~f1)))" --bench
-Ouroboros-Evo v1.0.0 CLI
-  backend       : AVX-512F EVEX (memfd dual-map)
-  seals         : 0x7
-  dag insns     : 24 -> 14
-  vpternlogd    : 3 (ops collapsed: 10) [0xCA, 0xE8, 0x6E]
-  code size     : 578 bytes
-  compile time  : 32392 ns (swap: 1170 ns)
-  gadget scan   : PASS (0 leaks) (0F05/CD80/0F34/0F0B/FFE0)
-  oracle check  : PASS (4096/4096 bit-exact)
-  L3 benchmark  : 0.322 ns/rec (3.10 Gevals/s, 64K slab x 306 iters, median of 5)
-```
-
-Supports `f0..f7`, decimal & `0x` hex `int32_t` literals, unary `~`/`-`/`+`, binary `* + - << >> > == != & ^ |`, ternary `cond ? a : b`, and nested `(...)` with standard C operator precedence. Add `--dump-hex` to print the raw emitted machine code.
-
-## Quick Start
-
-```bash
-# Native Zen 4 / WSL2 (clang++-21, ld.lld-21, rustc 1.93.1, zig 0.17.1)
-sha256sum -c SHA256SUMS.txt
-make rust-test && make test && make fuzz && make disasm && make san && make tsan && make cli && make bench
-
-# Portable non-AVX-512 CI build (x86-64-v3)
-make test fuzz cli san tsan rust-test MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3
+    Z[Zig 0.17.1<br/>64B Arena & Zone Maps] --> C[C++20 / Clang 21<br/>Sealed memfd EVEX JIT]
+    R[Rust 1.93.1<br/>Verifier, Superopt & Live Planners] --> C
+    A[x86-64 SysV ASM<br/>Sub-7ns Fiber Switch] --> C
+    C --> Q[4-Slot Lock-Free QSBR Ring<br/>RWX=0, mprotect=0, seals=0x7]
+    Q --> E1[v1 Expression DSL<br/>VPTERNLOGD]
+    Q --> E2[v2 TPC-H Q6<br/>Branch-Entropy Skip]
+    Q --> E3[v2 TPC-H Q1<br/>Zero-Spill k-Mask]
+    Q --> E4[v2 Hash Join<br/>Radix + vpgatherdq]
 ```
 
 ## Security Model
 
-- **Strict `W^X`:** Dual-mapped `memfd_create` (`MFD_CLOEXEC | MFD_ALLOW_SEALING`) sealed with `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL` (`0x7`). Zero `PROT_READ|PROT_WRITE|PROT_EXEC` pages and zero runtime `mprotect` transitions.
-- **Gadget-Free Codegen:** CSPRNG (`getrandom`) XOR constant blinding, branch-displacement NOP padding (`F-12`), and full-buffer scan rejecting `0F 05`, `CD 80`, `0F 34`, `0F 0B`, and `FF E0`.
-- **Verified Plans:** Every `EvoPlan` is hash-sealed and re-verified by `ouro_verify_evo_plan()` before code emission.
-- **Two-Pass Forensic Audit:** See [`AUDIT.md`](AUDIT.md) for `F-01`–`F-15`.
+- **Zero `RWX` pages & zero `mprotect` transitions** (`memfd_create` with `MFD_CLOEXEC | MFD_ALLOW_SEALING`, sealed with `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL = 0x7`, mapped separately as `PROT_READ|PROT_WRITE` and `PROT_READ|PROT_EXEC`).
+- **CSPRNG constant blinding** on all JIT immediate bounds/multipliers + **post-emit gadget scan** rejecting `0F 05` (`syscall`), `CD 80`, `0F 34`, `0F 0B`, `FF E0`.
+- **Tamper-evident FNV-1a plan sealing** verified by Rust (`#![forbid(unsafe_op_in_unsafe_fn)]`) before code emission.
 
-## Roadmap (`v2.0`)
+## Quick Start
 
-- Fused vectorized Scan + Filter + Aggregation (`SUM`/`COUNT`/`MIN`/`MAX` + lock-free AVX-512 Hash Group-By) targeting live **100M-row TPC-H Q6 & Q1** benchmarks against DuckDB and static `-O3`.
-- Zero-copy Apache Arrow C-Data Interface and continuous background stochastic superoptimization.
+```bash
+# Verify release integrity
+sha256sum -c SHA256SUMS.txt
+
+# Run v1.0 Expression DSL tests, 100K fuzzer, sanitizers
+make test && make fuzz && make san && make tsan && make rust-test
+
+# Run all 3 v2.0 OLAP Pillars (TPC-H Q6, TPC-H Q1, Hash Join)
+make test-v2 && make san-v2 && make tsan-v2 && make rust-test-v2
+
+# Run 100M-row benchmarks (Zen 4 AVX-512F)
+make bench-v2
+
+# Portable non-AVX-512 build (e.g. x86-64-v3 CI)
+make test test-v2 MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3
+
+# Reproduce DuckDB 2.0.1 head-to-head
+python3 benchmarks/duckdb_head_to_head.py
+```
 
 ## License
 
-**GNU AGPL v3.0** — Copyright (c) 2026 Roshan Kumar / `rudra-core-infra`. See `LICENSE`. Commercial dual-licensing for closed-source / SaaS deployments is available upon inquiry via GitHub.
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE). Commercial dual-licensing is available for proprietary deployments; contact the repository maintainer.

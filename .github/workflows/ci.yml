@@ -1,4 +1,4 @@
-name: Ouroboros-Evo v1.0.0 CI
+name: Ouroboros-Evo v2.0.0 CI
 
 on:
   push:
@@ -40,20 +40,18 @@ jobs:
       - name: Verify SHA-256 release integrity
         run: sha256sum -c SHA256SUMS.txt
 
-      - name: Rust unit tests (superoptimizer, VPTERNLOGD, equivalence gate)
-        run: make rust-test RUST_CPU="$RUST_CPU"
+      - name: v1.0 Expression DSL — Rust tests, test suite, 100K fuzzer, CLI, ASan/UBSan, TSan
+        run: |
+          make rust-test RUST_CPU="$RUST_CPU"
+          make test MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make fuzz MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make cli  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make san  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make tsan MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
 
-      - name: Build & run full test suite (portable scalar fallback on x86-64-v3)
-        run: make test MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
-
-      - name: Run 100K adversarial fuzzer & 256-DAG differential oracle
-        run: make fuzz MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
-
-      - name: Exercise expression DSL CLI
-        run: make cli MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
-
-      - name: Run ASan + UBSan suite (test_evo + fuzz_evo)
-        run: make san MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
-
-      - name: Run TSan concurrency suite (4T QSBR)
-        run: make tsan MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+      - name: v2.0 OLAP Trilogy (Q6, Q1, Hash Join) — Rust tests, unit tests, ASan/UBSan, TSan
+        run: |
+          make rust-test-v2 RUST_CPU="$RUST_CPU"
+          make test-v2 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make san-v2  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make tsan-v2 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"

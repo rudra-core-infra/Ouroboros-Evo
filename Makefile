@@ -104,3 +104,27 @@ clean:
 
 zip: clean
 	cd .. && zip -r ouroboros-evo-v1.0.0.zip ouroboros-evo-v1.0.0 -x "*/build/*" "*.o" "*.a" "*.json"
+
+# --- Ouroboros-Evo v2.0 OLAP Pillars (TPC-H Q6, TPC-H Q1, Radix Hash Join) ---
+V2_DIRS := engines/tpch_q6 engines/tpch_q1 engines/hash_join
+V2_ARGS := MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+.PHONY: test-v2 bench-v2 san-v2 tsan-v2 rust-test-v2 clean-v2
+
+rust-test-v2:
+	@for d in $(V2_DIRS); do echo "=== [rust-test] $$d ==="; $(MAKE) -C $$d rust-test RUST_CPU=$(RUST_CPU) || exit 1; done
+
+test-v2:
+	@for d in $(V2_DIRS); do echo "=== [test] $$d ==="; $(MAKE) -C $$d test $(V2_ARGS) || exit 1; done
+
+bench-v2:
+	@for d in $(V2_DIRS); do echo "=== [bench] $$d ==="; $(MAKE) -C $$d bench $(V2_ARGS) || exit 1; done
+
+san-v2:
+	@for d in $(V2_DIRS); do echo "=== [san] $$d ==="; $(MAKE) -C $$d san $(V2_ARGS) || exit 1; done
+
+tsan-v2:
+	@for d in $(V2_DIRS); do echo "=== [tsan] $$d ==="; $(MAKE) -C $$d tsan $(V2_ARGS) || exit 1; done
+
+clean-v2:
+	@for d in $(V2_DIRS); do $(MAKE) -C $$d clean || exit 1; done
