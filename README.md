@@ -2,9 +2,9 @@
 
 [[https://github.com/rudra-core-infra/Ouroboros-Evo/actions/workflows/ci.yml/badge.svg]](https://github.com/rudra-core-infra/Ouroboros-Evo/actions/workflows/ci.yml)
 [[https://img.shields.io/badge/License-AGPL_v3-blue.svg]](https://www.gnu.org/licenses/agpl-3.0)
-[[https://img.shields.io/badge/Stack-Zig_0.17_%7C_ASM_%7C_Rust_1.93_%7C_Clang_21-orange.svg]](#architecture)
+[[https://img.shields.io/badge/Stack-Zig_0.17_%7C_ASM_%7C_Rust_1.93_%7C_Clang_21-orange.svg]](#complete-standalone-architecture-v10--v240)
 [[https://img.shields.io/badge/Ecosystem-Arrow_C_ABI_%7C_NumPy_%7C_PyArrow-purple.svg]](#python--zero-copy-arrow-quick-start)
-[[https://img.shields.io/badge/JIT_Security-RWX=0_%7C_mprotect=0_%7C_seals=0x7-brightgreen.svg]](#security-model)
+[[https://img.shields.io/badge/JIT_Security-RWX=0_%7C_mprotect=0_%7C_seals=0x7-brightgreen.svg]](#build--verify)
 
 **4-Language Self-Specializing AVX-512F Micro-JIT, Zero-Copy Arrow Engine & Vertical Bit-Packed Compressed Analytical Accelerator** — fusing **Zig `0.17.1`**, **x86-64 System V Assembly**, **Rust `1.93.1`**, and **C++20 (`clang++-21` / `lld-21`)** into sealed, zero-RWX (`memfd_create` `seals=0x7`, `mprotect=0`), lock-free QSBR hot-swapping native binaries and `libouroboros_evo.so`.
 
