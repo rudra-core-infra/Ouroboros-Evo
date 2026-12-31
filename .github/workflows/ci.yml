@@ -1,0 +1,59 @@
+name: Ouroboros-Evo v1.0.0 CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+env:
+  MARCH: x86-64-v3
+  RUST_CPU: x86-64-v3
+  ZIG_CPU: x86_64_v3
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install LLVM 21 (clang++-21 & ld.lld-21)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget lsb-release software-properties-common gnupg
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          sudo add-apt-repository -y "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main"
+          sudo apt-get update
+          sudo apt-get install -y clang-21 lld-21
+
+      - name: Install pinned Rust 1.93.1 toolchain
+        uses: dtolnay/rust-toolchain@1.93.1
+
+      - name: Install Zig 0.17.1
+        run: |
+          curl -fsSL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz -o zig.tar.xz
+          tar -xf zig.tar.xz
+          sudo mv zig-x86_64-linux-0.17.1 /usr/local/zig
+          echo "/usr/local/zig" >> "$GITHUB_PATH"
+
+      - name: Verify SHA-256 release integrity
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Rust unit tests (superoptimizer, VPTERNLOGD, equivalence gate)
+        run: make rust-test RUST_CPU="$RUST_CPU"
+
+      - name: Build & run full test suite (portable scalar fallback on x86-64-v3)
+        run: make test MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: Run 100K adversarial fuzzer & 256-DAG differential oracle
+        run: make fuzz MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: Exercise expression DSL CLI
+        run: make cli MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: Run ASan + UBSan suite (test_evo + fuzz_evo)
+        run: make san MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: Run TSan concurrency suite (4T QSBR)
+        run: make tsan MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
