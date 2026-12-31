@@ -630,7 +630,6 @@ inline void emit_half_probe(AsmBuf& a, bool is_hi) {
     a.vpmovzxdq_zy(9, y_k);
 
     // Exclude sentinel key == 0 from active mask k4
-    a.vptestmq_k(4, 9, 9, 4);
 
     // k2 = k4; gather 8 x uint64 slots from ht_slots (r14)
     a.kmovw_kk(2, 4);
@@ -641,8 +640,9 @@ inline void emit_half_probe(AsmBuf& a, bool is_hi) {
     a.vpsrlq_zi(12, 10, 32);
 
     // k3 = active && slot_key == key; k5 = active && slot_key == 0 (empty)
-    a.vpcmpeqq_k(3, 11, 9, 4);
-    a.vpcmpeqq_k(5, 11, 13, 4);
+    a.vpcmpeqq_k(5, 12, 13, 4);
+    a.kandnw(2, 5, 4);
+    a.vpcmpeqq_k(3, 11, 9, 2);
 
     // Fast-path SIMD revenue aggregation (ZERO stack spill!)
     a.vpaddq_z(25, 25, 8, 3);  // total_rev += dp for matched hits
@@ -684,7 +684,7 @@ inline void emit_half_probe(AsmBuf& a, bool is_hi) {
     a.add_ri64(7, 1);                       // edi = (edi + 1) (zero-extends rdi)
     a.and_r32_m(7, 4, 256);                 // edi &= ht_mask (zero-extends rdi)
     a.load_sib_m64(0, 14, 7, 8, 0);         // rax = ht_slots[rdi]
-    a.test_rr32(0, 0);                      // empty slot?
+    a.rex(true, 0, 0, 0); a.u8(0x85); a.u8(0xC0);                      // empty slot?
     const size_t jz_probe_done = a.jcc_rel32(4);
     a.cmp_rr32(0, 1);                       // slot_key == key?
     const size_t jne_probe_step = a.jcc_rel32(5);
@@ -696,7 +696,7 @@ inline void emit_half_probe(AsmBuf& a, bool is_hi) {
     a.modrm_sib(7, 4, 2, 8, 64);            // rdi = [rsp + 64 + rdx*8]
     a.add_m64_r(15, 8, 7);                  // out->total_rev += dp
     a.add_ri64(11, 1);                      // matched_rows += 1
-    a.cmp_ri32(0, 1);                       // promo == 1?
+    a.cmp_ri32(0, 2);                       // promo == 1?
     const size_t jne_probe_done = a.jcc_rel32(5);
     a.add_m64_r(15, 0, 7);                  // out->promo_rev += dp
 
@@ -756,7 +756,7 @@ inline int32_t compile_hj_avx512(HJMode mode, int32_t date_lo, int32_t date_hi,
     a.vpxorq_z(25, 25, 25);       // zmm25 = total_rev accum (8 x int64)
     a.vpxorq_z(13, 13, 13);       // zmm13 = 0 (empty slot sentinel)
 
-    a.mov_ri32(0, 1);
+    a.mov_ri32(0, 2);
     a.vpbroadcastq_zr(14, 0);     // zmm14 = 1 (promo == 1 constant)
 
     a.mov_ri32(0, 0xFFFFFFFFu);
@@ -922,18 +922,17 @@ inline void scalar_hj_kernel(const HJProbeBatch* batch, const HJTableView* ht,
             if (d < date_lo || d >= date_hi) continue;
         }
         int32_t key = batch->l_partkey[i];
-        if (key == 0) continue;
         uint32_t uk = static_cast<uint32_t>(key);
         uint32_t idx = (uk * mult) >> shift;
         while (true) {
             uint64_t slot = slots[idx];
             uint32_t sk = static_cast<uint32_t>(slot);
-            if (sk == 0) break;
+            if (slot == 0) break;
             if (sk == uk) {
                 int64_t dp = static_cast<int64_t>(batch->l_extendedprice[i]) *
                              static_cast<int64_t>(100 - batch->l_discount[i]);
                 total += dp;
-                if ((slot >> 32) == 1u) promo += dp;
+                if ((slot >> 32) == 2u) promo += dp;
                 ++matched;
                 break;
             }
@@ -992,13 +991,12 @@ struct CompactHT {
     }
 
     void insert(int32_t key, uint8_t promo) {
-        if (key == 0) return;
         uint32_t uk = static_cast<uint32_t>(key);
         uint32_t idx = (uk * hash_mult) >> shift;
-        uint64_t packed = (static_cast<uint64_t>(promo) << 32) | static_cast<uint64_t>(uk);
+        uint64_t packed = (static_cast<uint64_t>((promo == 1u) ? 2u : 1u) << 32) | static_cast<uint64_t>(uk);
         while (true) {
             uint64_t s = slots[idx];
-            if (static_cast<uint32_t>(s) == 0 || static_cast<uint32_t>(s) == uk) {
+            if (s == 0 || static_cast<uint32_t>(s) == uk) {
                 slots[idx] = packed;
                 return;
             }

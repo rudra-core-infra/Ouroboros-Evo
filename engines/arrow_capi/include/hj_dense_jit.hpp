@@ -539,13 +539,13 @@ inline void emit_radix_half(AsmBuf& a, bool is_hi) {
     }
     a.vpmovsxdq_zy(8, y_p); a.vpmovsxdq_zy(9, y_d); a.vpmuldq_z(8, 8, 9);
     a.vpmovzxdq_zy(9, y_k);
-    a.vptestmq_k(4, 9, 9, 4);
     a.kmovw_kk(2, 4);
     a.vpgatherdq_z(10, 2, 14, y_i);
     a.vpandq_z(11, 10, 31);
     a.vpsrlq_zi(12, 10, 32);
-    a.vpcmpeqq_k(3, 11, 9, 4);
-    a.vpcmpeqq_k(5, 11, 13, 4);
+    a.vpcmpeqq_k(5, 12, 13, 4);
+    a.kandnw(2, 5, 4);
+    a.vpcmpeqq_k(3, 11, 9, 2);
     a.vpaddq_z(25, 25, 8, 3);
     a.vpcmpeqq_k(6, 12, 14, 3);
     a.vpaddq_z(24, 24, 8, 6);
@@ -565,14 +565,14 @@ inline void emit_radix_half(AsmBuf& a, bool is_hi) {
     const size_t lbl_step = a.pos();
     a.add_ri64(7, 1); a.and_r32_m(7, 4, 256);
     a.load_sib_m64(0, 14, 7, 8, 0);
-    a.test_rr32(0, 0);
+    a.rex(true, 0, 0, 0); a.u8(0x85); a.u8(0xC0);
     const size_t jz_pd = a.jcc_rel32(4);
     a.cmp_rr32(0, 1);
     const size_t jne_step = a.jcc_rel32(5); a.patch_rel32(jne_step, lbl_step);
     a.shr_ri64(0, 32);
     a.rex(true, 7, 2, 4); a.u8(0x8B); a.modrm_sib(7, 4, 2, 8, 64);
     a.add_m64_r(15, 8, 7); a.add_ri64(11, 1);
-    a.cmp_ri32(0, 1);
+    a.cmp_ri32(0, 2);
     const size_t jne_pd = a.jcc_rel32(5);
     a.add_m64_r(15, 0, 7);
     const size_t lbl_pd = a.pos();
@@ -595,7 +595,7 @@ inline int32_t compile_hj_radix_avx512(uint32_t hash_mult, std::vector<uint8_t>&
     a.mov_rr64(15, 2); a.mov_rr64(9, 1); a.add_rr64(8, 1);
     a.xor_rr32(11, 11); a.xor_rr32(6, 6);
     a.vpxorq_z(24, 24, 24); a.vpxorq_z(25, 25, 25); a.vpxorq_z(13, 13, 13);
-    a.mov_ri32(0, 1); a.vpbroadcastq_zr(14, 0);
+    a.mov_ri32(0, 2); a.vpbroadcastq_zr(14, 0);
     a.mov_ri32(0, 0xFFFFFFFFu); a.vpbroadcastq_zr(31, 0);
     a.mov_ri32(0, 100u ^ k_100); a.xor_ri32(0, k_100); a.vpbroadcastd_zr(26, 0);
     a.mov_ri32(0, hash_mult ^ k_mult); a.xor_ri32(0, k_mult); a.vpbroadcastd_zr(27, 0);
@@ -677,14 +677,14 @@ inline void scalar_hj_oa(const HJProbeBatch* batch, const HJTableView* ht, HJRes
     const size_t end = start + count;
     for (size_t i = start; i < end; ++i) {
         if (apply_date) { int32_t d = batch->l_shipdate[i]; if (d < date_lo || d >= date_hi) continue; }
-        int32_t key = batch->l_partkey[i]; if (key == 0) continue;
+        int32_t key = batch->l_partkey[i];
         uint32_t uk = static_cast<uint32_t>(key), idx = (uk * mult) >> shift;
         while (true) {
             uint64_t s = slots[idx]; uint32_t sk = static_cast<uint32_t>(s);
-            if (sk == 0) break;
+            if (s == 0) break;
             if (sk == uk) {
                 int64_t dp = static_cast<int64_t>(batch->l_extendedprice[i]) * static_cast<int64_t>(100 - batch->l_discount[i]);
-                total += dp; if ((s >> 32) == 1u) promo += dp; ++matched; break;
+                total += dp; if ((s >> 32) == 2u) promo += dp; ++matched; break;
             }
             idx = (idx + 1u) & mask; ++colls;
         }
@@ -715,12 +715,11 @@ struct CompactHT {
         slots = static_cast<uint64_t*>(p); std::memset(slots, 0, cap * sizeof(uint64_t));
     }
     void insert(int32_t key, uint8_t promo) {
-        if (key == 0) return;
         uint32_t uk = static_cast<uint32_t>(key), idx = (uk * hash_mult) >> shift;
-        uint64_t packed = (static_cast<uint64_t>(promo) << 32) | static_cast<uint64_t>(uk);
+        uint64_t packed = (static_cast<uint64_t>((promo == 1u) ? 2u : 1u) << 32) | static_cast<uint64_t>(uk);
         while (true) {
             uint64_t s = slots[idx];
-            if (static_cast<uint32_t>(s) == 0 || static_cast<uint32_t>(s) == uk) { slots[idx] = packed; return; }
+            if (s == 0 || static_cast<uint32_t>(s) == uk) { slots[idx] = packed; return; }
             idx = (idx + 1u) & mask;
         }
     }
