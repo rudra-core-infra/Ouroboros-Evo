@@ -128,3 +128,24 @@ tsan-v2:
 
 clean-v2:
 	@for d in $(V2_DIRS); do $(MAKE) -C $$d clean || exit 1; done
+
+# --- Ouroboros-Evo v2.3 Unified C-ABI, Arrow C Data Interface & Python Package ---
+.PHONY: test-v23 san-v23 tsan-v23 rust-test-v23 py-test-v23 clean-v23
+
+test-v23:
+	$(MAKE) -C engines/arrow_capi lib test MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+san-v23:
+	$(MAKE) -C engines/arrow_capi san MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+tsan-v23:
+	$(MAKE) -C engines/arrow_capi tsan MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+rust-test-v23:
+	$(MAKE) -C engines/arrow_capi rust-test RUST_CPU=$(RUST_CPU)
+
+py-test-v23:
+	PYTHONPATH=engines/arrow_capi/python LD_LIBRARY_PATH=engines/arrow_capi/build python3 engines/arrow_capi/tests/test_python.py
+
+clean-v23:
+	$(MAKE) -C engines/arrow_capi clean

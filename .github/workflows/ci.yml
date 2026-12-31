@@ -1,4 +1,4 @@
-name: Ouroboros-Evo v2.0.0 CI
+name: Ouroboros-Evo v2.3.0 CI
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
       - name: Install LLVM 21 (clang++-21 & ld.lld-21)
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget lsb-release software-properties-common gnupg
+          sudo apt-get install -y wget lsb-release software-properties-common gnupg python3
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
           sudo add-apt-repository -y "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main"
           sudo apt-get update
@@ -55,3 +55,11 @@ jobs:
           make test-v2 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
           make san-v2  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
           make tsan-v2 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: v2.3 Arrow C-ABI, Zone-Map Top-K, Dense Perfect-Hash & Python Zero-Copy Suite
+        run: |
+          make rust-test-v23 RUST_CPU="$RUST_CPU"
+          make test-v23 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make py-test-v23
+          make san-v23  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make tsan-v23 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"

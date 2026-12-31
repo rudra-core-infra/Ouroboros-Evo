@@ -8,3 +8,4 @@ bench_results.json
 build/
 engines/*/bench_*.json
 engines/*/build/
+engines/arrow_capi/python/ouroboros_evo/libouroboros_evo.so

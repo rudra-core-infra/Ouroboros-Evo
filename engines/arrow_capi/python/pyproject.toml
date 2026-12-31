@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ouroboros-evo"
+version = "2.3.0"
+description = "Zero-copy Apache Arrow C Data Interface & AVX-512F self-specializing JIT execution engine"
+readme = "../README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+numpy = ["numpy>=1.22"]
+arrow = ["pyarrow>=10.0"]
+all = ["numpy>=1.22", "pyarrow>=10.0", "pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ouroboros_evo*"]
+
+[tool.setuptools.package-data]
+ouroboros_evo = ["*.so", "*.h"]
