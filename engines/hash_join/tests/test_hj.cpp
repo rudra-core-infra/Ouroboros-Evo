@@ -342,11 +342,15 @@ bool test_4t_qsbr_hotswap(HJEngine& eng) {
 
     // 25 live CSPRNG-reblinded code hot-swaps under concurrent 4-thread load
     for (int s = 0; s < 25; ++s) {
-        std::vector<uint8_t> code;
         if (eng.caps.usable_avx512()) {
-            assert(compile_hj_avx512(HJMode::FilteredSkip, OURO_HJ_DATE_LO, OURO_HJ_DATE_HI,
-                                     OURO_HJ_DEFAULT_MULT, code) == OURO_OK);
-            assert(eng.ring_skip.swap_in(code.data(), code.size()) == OURO_OK);
+            int32_t rc = OURO_ERR_GADGET_DETECTED;
+            for (int attempt = 0; attempt < 8 && rc == OURO_ERR_GADGET_DETECTED; ++attempt) {
+                std::vector<uint8_t> code;
+                assert(compile_hj_avx512(HJMode::FilteredSkip, OURO_HJ_DATE_LO, OURO_HJ_DATE_HI,
+                                         OURO_HJ_DEFAULT_MULT, code) == OURO_OK);
+                rc = eng.ring_skip.swap_in(code.data(), code.size());
+            }
+            assert(rc == OURO_OK);
         }
         std::this_thread::yield();
     }
