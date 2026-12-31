@@ -1,15 +1,34 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ouroboros-evo"
-version = "2.3.0"
-description = "Zero-copy Apache Arrow C Data Interface & AVX-512F self-specializing JIT execution engine"
-readme = "../README.md"
-license = { text = "MIT" }
+version = "2.4.0"
+description = "4-Language Self-Specializing AVX-512F Micro-JIT & Zero-Copy Apache Arrow Analytical Execution Engine"
+readme = "README.md"
+license = { text = "AGPL-3.0-only" }
+authors = [{ name = "Roshan Kumar", email = "rudra-core-infra@users.noreply.github.com" }]
 requires-python = ">=3.9"
 dependencies = []
+keywords = ["avx512", "jit", "arrow", "olap", "analytics", "simd", "zig", "rust", "cpp20"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU Affero General Public License v3 (AGPLv3)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Database :: Database Engines/Servers",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/rudra-core-infra/Ouroboros-Evo"
+Repository = "https://github.com/rudra-core-infra/Ouroboros-Evo"
+Issues = "https://github.com/rudra-core-infra/Ouroboros-Evo/issues"
 
 [project.optional-dependencies]
 numpy = ["numpy>=1.22"]
