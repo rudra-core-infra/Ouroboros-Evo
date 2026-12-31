@@ -67,4 +67,4 @@ Supports `f0..f7`, decimal & `0x` hex `int32_t` literals, unary `~`/`-`/`+`, bin
 
 ## License
 
-MIT — Copyright (c) 2026 Roshan Kumar / rudra-core-infra. See [`LICENSE`](LICENSE).
+AGPL-3.0 — Copyright (c) 2026 Roshan Kumar / rudra-core-infra. See [`LICENSE`](LICENSE).
