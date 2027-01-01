@@ -1,0 +1,21 @@
+name: Ouroboros-Evo v3.2 CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify-portable:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify SHA256 Manifest
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Build & Test (Portable x86-64-v3)
+        run: |
+          make MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3 rust-test
+          make MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3 test
+      - name: Address + Undefined Behavior Sanitizer
+        run: make MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3 san
+      - name: ThreadSanitizer (8T QSBR Hot-Swap)
+        run: make MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3 tsan

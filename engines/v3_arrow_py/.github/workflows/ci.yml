@@ -1,0 +1,27 @@
+name: Ouroboros-Evo v3.3 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  portable-build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain & Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-21 lld-21 python3 python3-pip
+          python3 -m pip install --break-system-packages pyarrow numpy duckdb
+      - name: Run Rust unit tests
+        run: make rust-test
+      - name: Build shared library (x86-64-v3 portable CI)
+        run: make lib MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3
+      - name: Run C++ & Python Arrow tests
+        run: |
+          make test MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3
+          make py-test MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3
+      - name: Run ASan + UBSan
+        run: make san MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3

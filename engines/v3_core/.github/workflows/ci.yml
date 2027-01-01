@@ -1,0 +1,10 @@
+name: Ouroboros-Evo v3.1 CI
+on: [push, pull_request]
+jobs:
+  portable-x86-64-v3:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & Test (Portable x86-64-v3 Fallback)
+        run: |
+          make MARCH=x86-64-v3 RUST_CPU=x86-64-v3 ZIG_CPU=x86_64_v3 rust-test test

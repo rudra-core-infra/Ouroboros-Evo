@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ouroboros-evo-v3"
+version = "3.0.0"
+description = "Zero-copy Apache Arrow C Data Interface & AVX-512F+DQ micro-JIT drop-in query engine"
+readme = "../README.md"
+requires-python = ">=3.9"
+license = { text = "AGPL-3.0-only" }
+authors = [{ name = "Ouroboros-Evo Project" }]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database :: Database Engines/Servers",
+]
+
+[project.optional-dependencies]
+arrow = ["pyarrow>=12.0", "numpy>=1.24"]
+bench = ["pyarrow>=12.0", "numpy>=1.24", "duckdb>=1.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ouroboros_evo_v3*"]

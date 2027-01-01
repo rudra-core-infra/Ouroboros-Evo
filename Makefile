@@ -170,3 +170,35 @@ rust-test-v24:
 
 clean-v24:
 	$(MAKE) -C engines/bitpack clean
+
+# --- Ouroboros-Evo v3.0 General Compressed Expression Micro-JIT & Arrow Engine ---
+.PHONY: test-v3 san-v3 tsan-v3 rust-test-v3 py-test-v3 clean-v3
+
+test-v3:
+	$(MAKE) -C engines/v3_core test MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	$(MAKE) -C engines/v3_strings test MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	$(MAKE) -C engines/v3_arrow_py test MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+san-v3:
+	$(MAKE) -C engines/v3_core san MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	$(MAKE) -C engines/v3_strings san MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	$(MAKE) -C engines/v3_arrow_py san MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+tsan-v3:
+	$(MAKE) -C engines/v3_core tsan MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	$(MAKE) -C engines/v3_strings tsan MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	$(MAKE) -C engines/v3_arrow_py tsan MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+
+rust-test-v3:
+	$(MAKE) -C engines/v3_core rust-test RUST_CPU=$(RUST_CPU)
+	$(MAKE) -C engines/v3_strings rust-test RUST_CPU=$(RUST_CPU)
+	$(MAKE) -C engines/v3_arrow_py rust-test RUST_CPU=$(RUST_CPU)
+
+py-test-v3:
+	$(MAKE) -C engines/v3_arrow_py lib MARCH=$(MARCH) RUST_CPU=$(RUST_CPU) ZIG_CPU=$(ZIG_CPU)
+	OURO_V3_LIB=$(CURDIR)/engines/v3_arrow_py/build/libouroboros_v3.so PYTHONPATH=$(CURDIR)/engines/v3_arrow_py/python python3 engines/v3_arrow_py/tests/test_python_v3.py
+
+clean-v3:
+	$(MAKE) -C engines/v3_core clean
+	$(MAKE) -C engines/v3_strings clean
+	$(MAKE) -C engines/v3_arrow_py clean

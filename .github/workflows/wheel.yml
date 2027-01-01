@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/wheel.yml'
       - 'engines/arrow_capi/**'
+      - 'engines/v3_arrow_py/**'
 
 jobs:
   build-wheel:
@@ -24,7 +25,7 @@ jobs:
           mkdir -p /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
           echo "/opt/zig" >> $GITHUB_PATH
 
-      - name: Build portable self-contained libouroboros_evo.so (GLIBC <= 2.28, x86-64-v3 + runtime AVX-512F)
+      - name: Build portable self-contained libouroboros_evo.so (v2.4 ABI, GLIBC <= 2.28)
         working-directory: engines/arrow_capi
         run: |
           mkdir -p build
@@ -38,13 +39,32 @@ jobs:
             -static-libstdc++ -static-libgcc -pthread -ldl -lm -o build/libouroboros_evo.so
           strip --strip-unneeded build/libouroboros_evo.so
           cp build/libouroboros_evo.so python/ouroboros_evo/libouroboros_evo.so
-          echo "=== GLIBC SYMBOLS ==="
           objdump -T build/libouroboros_evo.so | grep -oE 'GLIBC_[0-9.]+' | sort -uV
-          echo "=== GLIBCXX CHECK (must be 0) ==="
           if objdump -T build/libouroboros_evo.so | grep -q GLIBCXX; then
-            echo "ERROR: dynamic GLIBCXX dependency found!"; exit 1
+            echo "ERROR: dynamic GLIBCXX dependency found in libouroboros_evo.so!"; exit 1
           fi
-          echo "Self-contained GLIBC <= 2.28 verified!"
+
+      - name: Build portable self-contained libouroboros_v3.so (v3.0 Compressed Micro-JIT, GLIBC <= 2.28)
+        working-directory: engines/v3_arrow_py
+        run: |
+          mkdir -p build
+          zig build-obj src/v3_pack.zig -O ReleaseFast -fPIC -mcpu=x86_64_v3 -target x86_64-linux-gnu.2.28 -femit-bin=build/v3_pack.o
+          g++ -fPIC -c src/switch.S -o build/switch.o
+          rustc --edition=2021 --crate-type=staticlib -O -C target-cpu=x86-64-v3 -C panic=abort -C relro-level=full -C relocation-model=pic -D warnings src/v3_planner.rs -o build/libv3_planner.a
+          g++ -std=c++20 -O3 -march=x86-64-v3 -fPIC -Wall -Wextra -Iinclude -c src/v3_arrow_bridge.cpp -o build/v3_arrow_bridge.o
+          g++ -std=c++20 -O3 -march=x86-64-v3 -fPIC -Wall -Wextra -Iinclude -c src/v3_capi.cpp -o build/v3_capi.o
+          g++ -shared -fPIC -Wl,-soname,libouroboros_v3.so \
+            build/v3_arrow_bridge.o build/v3_capi.o build/v3_pack.o build/switch.o build/libv3_planner.a \
+            -static-libstdc++ -static-libgcc -pthread -ldl -lm -o build/libouroboros_v3.so
+          strip --strip-unneeded build/libouroboros_v3.so
+          rm -rf ../arrow_capi/python/ouroboros_evo_v3
+          cp -r python/ouroboros_evo_v3 ../arrow_capi/python/ouroboros_evo_v3
+          cp build/libouroboros_v3.so ../arrow_capi/python/ouroboros_evo_v3/libouroboros_v3.so
+          objdump -T build/libouroboros_v3.so | grep -oE 'GLIBC_[0-9.]+' | sort -uV
+          if objdump -T build/libouroboros_v3.so | grep -q GLIBCXX; then
+            echo "ERROR: dynamic GLIBCXX dependency found in libouroboros_v3.so!"; exit 1
+          fi
+          echo "Both .so libraries verified self-contained GLIBC <= 2.28!"
 
       - name: Build & retag universal py3-none-manylinux_2_28_x86_64 wheel
         run: |
@@ -54,13 +74,13 @@ jobs:
           /opt/python/cp312-cp312/bin/wheel tags --platform-tag manylinux_2_28_x86_64 --remove dist/*.whl
           ls -lh dist/
 
-      - name: Smoke-test wheel in fresh Python 3.12 venv (incl. key==0 Hash Join)
+      - name: Smoke-test wheel in fresh Python 3.12 venv (v2.4 + v3.0 APIs)
         run: |
           /opt/python/cp312-cp312/bin/python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install dist/*.whl
           /tmp/smoke/bin/python - << 'PY'
-          import array, ouroboros_evo as oe
-          print("Loaded:", oe.__version__, "C-ABI:", oe.version(), "AVX512F:", oe.has_avx512f())
+          import array, ouroboros_evo as oe, ouroboros_evo_v3 as evo
+          print("v2.4 Loaded:", oe.__version__, "C-ABI:", oe.version(), "AVX512F:", oe.has_avx512f())
           k, p = oe.topk(array.array('i', [10, 500, 42, 999, 7]), array.array('i', [0, 1, 2, 3, 4]), k=3, threads=2)
           assert list(k) == [999, 500, 42] and list(p) == [3, 1, 2], (k, p)
           hj = oe.hash_join(
@@ -70,7 +90,22 @@ jobs:
               date_lo=19950901, date_hi=19951001, apply_date_filter=True, threads=2,
           )
           assert hj["matched_rows"] == 2 and hj["promo_rev"] == 10000 and hj["total_rev"] == 30000, hj
-          print("Wheel smoke test PASSED:", hj)
+
+          tbl = evo.pack({
+              "x": [10, 20, None, 40, 50],
+              "g": [0, 1, 0, 1, 0],
+              "url": ["https://api.prod/a", "https://cdn/b", None, "https://api.prod/c", "https://api.prod/d"],
+          })
+          r = tbl.query(where="x >= 20 AND url LIKE 'https://api.prod/%'", aggs=["COUNT", "SUM(x)"], threads=2)
+          assert r["count"] == 2 and r["sum_i64"] == 90, r
+          bs, m = tbl.filter_bitset(where="x >= 20", threads=2)
+          assert m == 3, (bs, m)
+          gb = {row["key"]: row["count"] for row in tbl.groupby("g", "x", where="x >= 10", threads=2) if row["count"] > 0}
+          assert gb == {0: 2, 1: 2}, gb
+          tk = tbl.topk("x", k=2, where="x >= 10", threads=2)
+          assert [kv[0] for kv in tk] == [50, 40], tk
+          tbl.close()
+          print("v3.0.0 Wheel smoke test (v2.4 + v3.0 APIs) PASSED!")
           PY
 
       - name: Upload wheel artifact

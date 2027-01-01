@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ouroboros-evo"
-version = "2.4.0"
-description = "4-Language Self-Specializing AVX-512F Micro-JIT & Zero-Copy Apache Arrow Analytical Execution Engine"
+version = "3.0.0"
+description = "4-Language Zero-RWX Compressed Expression Micro-JIT & Apache Arrow Analytical Engine (ALP + Dict+FSST + AVX-512F)"
 readme = "README.md"
 license = { text = "AGPL-3.0-only" }
 authors = [{ name = "Roshan Kumar", email = "rudra-core-infra@users.noreply.github.com" }]
@@ -41,3 +41,4 @@ include = ["ouroboros_evo*"]
 
 [tool.setuptools.package-data]
 ouroboros_evo = ["*.so", "*.h"]
+ouroboros_evo_v3 = ["*.so", "*.h"]

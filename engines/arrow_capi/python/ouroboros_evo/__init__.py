@@ -2,7 +2,7 @@
 
 from ._lib import has_avx512f, hash_join, topk, tpch_q6, version
 
-__version__ = "2.4.0"
+__version__ = "3.0.0"
 __all__ = [
     "version",
     "has_avx512f",

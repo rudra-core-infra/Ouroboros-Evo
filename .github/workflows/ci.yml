@@ -70,3 +70,11 @@ jobs:
           make test-v24 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
           make san-v24  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
           make tsan-v24 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+
+      - name: v3.0 General Compressed Expression Micro-JIT, FSST Strings & Arrow Engine
+        run: |
+          make rust-test-v3 RUST_CPU="$RUST_CPU"
+          make test-v3 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make py-test-v3 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make san-v3  MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"
+          make tsan-v3 MARCH="$MARCH" RUST_CPU="$RUST_CPU" ZIG_CPU="$ZIG_CPU"

@@ -10,6 +10,54 @@
 
 ---
 
+
+## Ouroboros-Evo v3.0.0 — General Compressed Expression Micro-JIT & Apache Arrow Engine
+
+**Ouroboros-Evo v3.0.0** upgrades the engine from hand-tuned OLAP kernels into a **general compressed columnar execution engine** with a `<10–40 µs` Zero-RWX direct-to-EVEX micro-JIT (`seals=0x7`, `rwxp=0`, `mprotect=0`, CSPRNG constant blinding, 4-slot QSBR hot-swap):
+
+- **Compressed Columnar Execution:** Vertical `int32` Bit-Packing (`W=0..32`), lossless **ALP `float64`** with exact IEEE-754 exception handling (`NaN`, `-0.0`, `±Inf`, subnormals), and **Dict + FSST** compressed strings (`pa.string()` and `pa.large_string()`).
+- **Native Apache Arrow C Data Interface:** Zero-copy ingest with full validity (`NULL`) bitmap support and bit-unaligned non-zero slice offsets (`offset != 0`).
+- **General Analytical Operators:** Arbitrary filter DAGs (`AND` / `OR` / `NOT`, `==`, `!=`, `<`, `<=`, `>`, `>=`, prefix `LIKE 'foo%'`, `IN (...)`), `COUNT` / `SUM` / `MIN` / `MAX` / `SUM_PROD`, arbitrary-cardinality **`GROUP BY` (1..64K)**, Zone-Map **Filtered `Top-K`**, and **`EMIT_BITSET`** (1-bit/row mask output for late materialization & hybrid vector ANNS).
+
+### Quick Start (`pip install ouroboros-evo`)
+
+```python
+import pyarrow as pa
+import ouroboros_evo_v3 as evo
+
+tbl = evo.pack(pa_table)  # packs int32 BitPack + ALP float64 + Dict+FSST strings + NULL bitmaps
+res = tbl.query(where="qty >= 20 AND disc <= 0.15", aggs=["COUNT", "SUM_PROD(price, disc)"], threads=4)
+words, matched = tbl.filter_bitset(where="qty >= 20 AND disc <= 0.15", threads=4)
+groups = tbl.groupby("group_id", "qty", where="url LIKE '[https://api.prod/](https://api.prod/)%'", threads=4)
+top100 = tbl.topk("score", k=100, where="url LIKE '[https://api.prod/](https://api.prod/)%'", threads=4, use_zonemap=True)
+tbl.close()
+```
+
+### Apples-to-Apples Benchmarks vs DuckDB 2.0.1 & PyArrow (AMD Ryzen 5 8600G Zen 4, AVX-512F)
+
+**Dataset:** `10,000,000` mixed rows (`int32` + `ALP float64` + `Dict+FSST` strings, `5% NULLs`, `724.30 MB` Arrow raw). Median of 7 warm runs after 2 warmup runs; **`mm=0` exact cross-engine parity asserted on every query** (`bench/bench_v3_apples_to_apples.py`).
+
+- **One-Time Ingest / Pack Cost (Reported Transparently):** Ouroboros-Evo `pack(pa_tbl)` takes **`735.2 ms`** compressing `724.30 MB -> 101.35 MB` (**`7.15x`** compression); DuckDB `2.0.1` `CREATE TABLE t_native AS SELECT * FROM pa_tbl` (4T) takes **`268.7 ms`**. Packing amortizes in ~7–16 repeated analytical queries and is ideal for read-heavy in-memory analytics, dashboards, and hybrid vector filtering.
+
+| Workload (10M Mixed Rows, 5% NULLs, `mm=0`) | Threads | Ouroboros-Evo v3.0 | DuckDB 2.0.1 Native Table | DuckDB 2.0.1 Arrow Scan | Speedup vs DuckDB Native |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Q1:** Filter + `SUM(price*disc)` + `COUNT` (`ZM=OFF`) | 1T | **15.06 ms** (`47.0 GB/s`) | 39.60 ms | 37.94 ms | **2.63x** |
+| **Q1:** Filter + `SUM(price*disc)` + `COUNT` (`ZM=OFF`) | 4T | **4.81 ms** (`147.1 GB/s`) | 10.49 ms | 10.60 ms | **2.18x** |
+| **Q2:** `EMIT_BITSET` (`10M -> 1.25 MB`) vs PyArrow SIMD | 1T | **13.51 ms** (`52.4 GB/s`) | 28.52 ms *(PyArrow)* | — | **2.11x** |
+| **Q2:** `EMIT_BITSET` (`10M -> 1.25 MB`) vs PyArrow SIMD | 4T | **10.49 ms** (`67.4 GB/s`) | 28.48 ms *(PyArrow)* | — | **2.71x** |
+| **Q3:** FSST `LIKE` + `IN` + `GROUP BY 1,024` | 1T | **27.39 ms** (`25.8 GB/s`) | 137.91 ms | 173.35 ms | **5.03x** |
+| **Q3:** FSST `LIKE` + `IN` + `GROUP BY 1,024` | 4T | **9.38 ms** (`75.4 GB/s`) | 38.34 ms | 47.17 ms | **4.09x** |
+| **Q4:** Filtered `Top-K 100` (`ZM=OFF`, full scan) | 1T | **26.00 ms** | 115.04 ms | 106.62 ms | **4.42x** |
+| **Q4:** Filtered `Top-K 100` (`ZM=OFF`, full scan) | 4T | **8.55 ms** | 32.84 ms | 31.12 ms | **3.84x** |
+| **Q4:** Filtered `Top-K 100` (`ZM=ON`, Zone-Map skip) | 1T | **2.24 ms** | 115.04 ms | 106.62 ms | **51.43x** |
+| **Q4:** Filtered `Top-K 100` (`ZM=ON`, Zone-Map skip) | 4T | **2.92 ms** | 32.84 ms | 31.12 ms | **11.27x** |
+
+**100M-Row Native C++20 Zen 4 Throughput (`mm=0`, 4T):** Filter + `SUM_PROD` **`99.25 GB/s`** (`28.34 ms`, `3.37x` vs `-O3`), `EMIT_BITSET` **`117.50 GB/s`** (`23.94 ms`, `5.18x` vs `-O3`), Dict+FSST `GROUP BY 1,024` **`63.67 GB/s`** (`29.4 ms`, `5.04x` vs `-O3`), Zone-Map Filtered `Top-K 100` **`843.52 GB/s`** (`2.2 ms`, `63.14x` vs `-O3`).
+
+**Red-Team Verification (`tests/test_v3_brutal_raid.py` — 10/10 PASS in 0.33s):** All 32 bit-widths `W=1..32` + `INT32_MIN/MAX` + `W=0`; ALP `NaN`/`-0.0`/`+0.0`/`±Inf`/subnormals/100%-exception blocks; Dict+FSST `"" != NULL`, 280B strings, UTF-8, `pa.string()` & `pa.large_string()`; bit-unaligned Arrow slices (`offset=1..127`, `len=0..65537`); `EMIT_BITSET` tail-bit zeroing; `GROUP BY key==0`, negative keys, NULLs, 4,096 groups; `Top-K` ties & NULLs; `rwxp=0`; 8-thread concurrent storm; `+0.00 MB` RSS delta across 1,500 pack/query/close cycles. Full `ASan+UBSan+LSan` and `TSan` suites pass with zero leaks and zero races.
+
+*Scope notes:* String `LIKE` currently supports prefix patterns (`'prefix%'`); equality in `where` uses `==`; `v2.4` APIs remain available under `import ouroboros_evo`.
+
 ## Complete Standalone Architecture (`v1.0` → `v2.4.0`)
 
 1. **v1.0 Expression DSL & `VPTERNLOGD` Superoptimizer** (root `include/`, `src/`, `cli/`):
