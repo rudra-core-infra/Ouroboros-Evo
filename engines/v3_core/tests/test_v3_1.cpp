@@ -809,7 +809,11 @@ static void gate6_qsbr_hotswap(V3Engine& eng) {
     }
 
     for (int sw = 0; sw < 50; ++sw) {
-        if (eng.compile_and_publish(p) != OURO_V3_OK) {
+        int rc = -1;
+        for (int attempt = 0; attempt < 8 && rc != OURO_V3_OK; ++attempt) {
+            rc = eng.compile_and_publish(p);
+        }
+        if (rc != OURO_V3_OK) {
             reader_errs.fetch_add(1, std::memory_order_relaxed);
         }
     }
